@@ -34,7 +34,7 @@ final class FalkorAdapter extends Adapter\Cypher\AbstractCypherAdapter
      * because the namespace forms the end of the graph name, <graph
      * name>__<namespace>.
      */
-    private const NAMESPACE = '/^[A-Za-z0-9_.-]{1,64}$/';
+    private const NAMESPACE_PATTERN = '/^[A-Za-z0-9_.-]{1,64}$/';
     private const NAMESPACE_RULE = 'up to 64 letters, digits, "_", "." or "-"';
 
     private readonly Graph $graph;
@@ -51,7 +51,7 @@ final class FalkorAdapter extends Adapter\Cypher\AbstractCypherAdapter
         private readonly ?int $timeoutMs = null,
         private readonly ?string $namespace = null,
     ) {
-        $this->graph = $client->selectGraph(null === Adapter\Storage\GraphNamespace::check($namespace, self::NAMESPACE, self::NAMESPACE_RULE) ? $graphName : "{$graphName}__{$namespace}");
+        $this->graph = $client->selectGraph(null === Adapter\Storage\GraphNamespace::check($namespace, self::NAMESPACE_PATTERN, self::NAMESPACE_RULE) ? $graphName : "{$graphName}__{$namespace}");
     }
 
     /**
@@ -106,7 +106,7 @@ final class FalkorAdapter extends Adapter\Cypher\AbstractCypherAdapter
     #[\Override]
     public function acceptsNamespace(string $namespace): bool
     {
-        return 1 === preg_match(self::NAMESPACE, $namespace);
+        return 1 === preg_match(self::NAMESPACE_PATTERN, $namespace);
     }
 
     /**
@@ -119,7 +119,7 @@ final class FalkorAdapter extends Adapter\Cypher\AbstractCypherAdapter
         return Adapter\Storage\GraphNamespace::extract(
             array_map(strval(...), $this->send(fn (): array => $this->client->list())),
             '/^' . preg_quote($this->graphName, '/') . '__(.+)$/',
-            self::NAMESPACE,
+            self::NAMESPACE_PATTERN,
         );
     }
 
