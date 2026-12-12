@@ -41,6 +41,15 @@ final class FalkorAdapterTest extends Tests\Contract\AbstractGraphAdapterContrac
     }
 
     /**
+     * Every name that is not a plain identifier.
+     */
+    #[\Override]
+    protected static function unsupportedPropertyNames(): array
+    {
+        return array_column(iterator_to_array(self::unusualPropertyNames(), false), 0);
+    }
+
+    /**
      * A graph from the layout before nodes had qualified ids (nodes without
      * `_qualifiedId`) is emptied.
      */

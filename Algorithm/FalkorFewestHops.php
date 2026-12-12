@@ -12,7 +12,9 @@ declare(strict_types=1);
 namespace Dpi\Graph\Adapter\Bridge\Falkor\Algorithm;
 
 use Dpi\Graph\Adapter;
+use Dpi\Graph\Adapter\Bridge\Falkor;
 use Dpi\Graph\Algorithm;
+use Dpi\Graph\Props;
 use Dpi\Graph\Traversal;
 
 /**
@@ -35,8 +37,13 @@ final readonly class FalkorFewestHops implements Algorithm\FewestHops\FewestHops
     ) {
     }
 
+    /**
+     * @throws Props\UnsupportedPropertyNameException
+     *   when a property name in the filter is not a plain identifier
+     */
     public function find(Algorithm\FewestHops\FewestHopsQuery $query): ?Traversal\Path
     {
+        Falkor\FalkorAdapter::assertFilterAllowed($query->filter);
         [$from, $to] = $this->ids->qualifiedList($query->from, $query->to);
         // A shortest-path search needs two different ends.
         if (null !== $query->filter || $from === $to) {

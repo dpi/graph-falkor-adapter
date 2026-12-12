@@ -14,6 +14,8 @@ namespace Dpi\Graph\Adapter\Bridge\Falkor;
 use Dpi\Graph\Adapter;
 use Dpi\Graph\Adapter\Bridge\Falkor;
 use Dpi\Graph\Algorithm;
+use Dpi\Graph\Filter;
+use Dpi\Graph\Props;
 use Dpi\Graph\Support;
 use FalkorDB\FalkorDB;
 use FalkorDB\Graph\Graph;
@@ -36,6 +38,11 @@ final class FalkorAdapter extends Adapter\Cypher\AbstractCypherAdapter
      */
     private const NAMESPACE_PATTERN = '/^[A-Za-z0-9_.-]{1,64}$/';
     private const NAMESPACE_RULE = 'up to 64 letters, digits, "_", "." or "-"';
+
+    /**
+     * The pattern for a property name: a plain identifier.
+     */
+    private const PROPERTY_PATTERN = '/^[A-Za-z_][A-Za-z0-9_]*$/';
 
     private readonly Graph $graph;
 
@@ -76,6 +83,56 @@ final class FalkorAdapter extends Adapter\Cypher\AbstractCypherAdapter
             }
         }
         $this->resetEarlierLayout();
+    }
+
+    /**
+     * The id property is in the index statement of ensureSchema(), so it must
+     * be a property name that FalkorDB accepts.
+     *
+     * @throws Props\UnsupportedPropertyNameException
+     *   when the property is not a plain identifier
+     */
+    #[\Override]
+    #[\NoDiscard]
+    public function withIdProperty(?string $property): static
+    {
+        if (null !== $property) {
+            self::assertPropertyNameAllowed($property);
+        }
+
+        return parent::withIdProperty($property);
+    }
+
+    /**
+     * Checks that a property name is a plain identifier.
+     *
+     * @throws Props\UnsupportedPropertyNameException
+     *   when the name is not a plain identifier
+     */
+    public static function assertPropertyNameAllowed(string $name): void
+    {
+        if (1 !== preg_match(self::PROPERTY_PATTERN, $name)) {
+            throw new Props\UnsupportedPropertyNameException($name, self::class, 'the FalkorDB client does not escape map keys, so a name must be a plain identifier');
+        }
+    }
+
+    /**
+     * Checks every property name in a path filter.
+     *
+     * @throws Props\UnsupportedPropertyNameException
+     *   when a name is not a plain identifier
+     */
+    public static function assertFilterAllowed(?Filter\PathFilter $filter): void
+    {
+        foreach ([...$filter->edges ?? [], ...$filter->nodes ?? []] as $condition) {
+            self::assertPropertyNameAllowed($condition->prop);
+        }
+    }
+
+    #[\Override]
+    protected function assertPropertyName(string $name): void
+    {
+        self::assertPropertyNameAllowed($name);
     }
 
     #[\Override]
@@ -151,6 +208,7 @@ final class FalkorAdapter extends Adapter\Cypher\AbstractCypherAdapter
     #[\Override]
     protected function query(string $cypher, array $params = [], bool $write = false): array
     {
+        self::assertKeys($params);
         $options = array_filter(['params' => $params, 'timeout' => $this->timeoutMs], static fn (mixed $v): bool => null !== $v && [] !== $v);
         $options = [] === $options ? null : $options;
         $result = $this->send(fn () => $write ? $this->graph->query($cypher, $options) : $this->graph->roQuery($cypher, $options));
@@ -189,12 +247,38 @@ final class FalkorAdapter extends Adapter\Cypher\AbstractCypherAdapter
      * works only with FalkorDB.
      *
      * @param array<string,mixed> $params
+     *
+     * @throws Props\UnsupportedPropertyNameException
+     *   when a map key in $params is not a plain identifier
      */
     public function raw(string $cypher, array $params = [], bool $readOnly = true): QueryResult
     {
+        self::assertKeys($params);
         $options = [] === $params ? null : ['params' => $params];
 
         return $this->send(fn () => $readOnly ? $this->graph->roQuery($cypher, $options) : $this->graph->query($cypher, $options));
+    }
+
+    /**
+     * Checks every map key in the parameters, at any depth, because the client
+     * writes the keys into the query string as they are.
+     *
+     * @param array<mixed> $params
+     *
+     * @throws Props\UnsupportedPropertyNameException
+     *   when a map key is not a plain identifier
+     */
+    private static function assertKeys(array $params): void
+    {
+        $isList = array_is_list($params);
+        foreach ($params as $key => $value) {
+            if (!$isList) {
+                self::assertPropertyNameAllowed((string) $key);
+            }
+            if (is_array($value)) {
+                self::assertKeys($value);
+            }
+        }
     }
 
     /**

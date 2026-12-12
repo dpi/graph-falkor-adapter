@@ -12,7 +12,9 @@ declare(strict_types=1);
 namespace Dpi\Graph\Adapter\Bridge\Falkor\Algorithm;
 
 use Dpi\Graph\Adapter;
+use Dpi\Graph\Adapter\Bridge\Falkor;
 use Dpi\Graph\Algorithm;
+use Dpi\Graph\Props;
 use Dpi\Graph\Support;
 use Dpi\Graph\Traversal;
 
@@ -40,8 +42,18 @@ final readonly class FalkorCheapestPaths implements Algorithm\CheapestPaths\Chea
     ) {
     }
 
+    /**
+     * @throws Props\UnsupportedPropertyNameException
+     *   when the weight, cost or a filter property name is not a plain
+     *   identifier
+     */
     public function find(Algorithm\CheapestPaths\CheapestPathsQuery $query): array
     {
+        Falkor\FalkorAdapter::assertPropertyNameAllowed($query->weightProp);
+        if (null !== $query->costCap) {
+            Falkor\FalkorAdapter::assertPropertyNameAllowed($query->costCap->prop);
+        }
+        Falkor\FalkorAdapter::assertFilterAllowed($query->filter);
         if (1 !== $query->limit || null !== $query->filter) {
             return $this->fallback->find($query);
         }
